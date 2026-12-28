@@ -1,11 +1,11 @@
 {
-    "name": "flashcardquiz",
-    "short_name": "flashcardquiz",
+    "name": "Flashcard Quiz",
+    "short_name": "Flashcard Quiz",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#00C6A8",
+    "theme_color": "#00C6A8",
+    "description": "Create flashcards, study them by topic and track what you have mastered.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [
