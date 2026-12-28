@@ -23,16 +23,22 @@ class AuthService extends GetxService {
         _sub = _provider.authStateChanges().listen((u) {
           user.value = u;
           final current = Get.currentRoute;
-          final onStartupScreen =
-              current == AppRoutes.splash || current == AppRoutes.onboarding;
-          if (onStartupScreen) return;
+          // Do not navigate during app startup, splash, or onboarding
+          if (current.isEmpty ||
+              current == '/' ||
+              current == AppRoutes.splash ||
+              current == AppRoutes.onboarding) {
+            return;
+          }
 
           if (u == null) {
+            // Only redirect to login if currently on an authenticated/protected route
             if (current != AppRoutes.login && current != AppRoutes.register) {
               Get.offAllNamed(AppRoutes.login);
             }
           } else {
-            if (current != AppRoutes.home) {
+            // Only redirect to home if currently on login or register
+            if (current == AppRoutes.login || current == AppRoutes.register) {
               Get.offAllNamed(AppRoutes.home);
             }
           }
@@ -50,7 +56,10 @@ class AuthService extends GetxService {
     } catch (e) {
       debugPrint('SignOut error: $e');
     }
-    Get.offAllNamed(AppRoutes.login);
+    // The auth state listener may already have opened the login screen.
+    if (Get.currentRoute != AppRoutes.login) {
+      Get.offAllNamed(AppRoutes.login);
+    }
   }
 
   @override

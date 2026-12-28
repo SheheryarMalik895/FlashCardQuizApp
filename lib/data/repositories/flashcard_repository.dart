@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
 import '../data_sources/predefined_flashcards_data.dart';
 import '../providers/firestore_provider.dart';
@@ -9,22 +10,32 @@ class FlashcardRepository {
 
   FlashcardRepository(this._provider);
 
-  // ignore: unused_element
-  CollectionReference<Map<String, dynamic>> _userFlashcards(String userId) {
-    // helper kept for future use
-    return _provider
-        .collection('users/$userId/flashcards')
-        .withConverter<Map<String, dynamic>>(
-          fromFirestore: (snap, _) => snap.data()!,
-          toFirestore: (map, _) => map,
-        );
-  }
-
   Stream<List<FlashcardModel>> streamUserFlashcards(String userId) {
     final col = _provider.collection('users/$userId/flashcards');
     return col.snapshots().map(
       (snap) => snap.docs.map((d) => FlashcardModel.fromDoc(d)).toList(),
     );
+  }
+
+  /// The user's cards, or the starter deck while their own copy is still being
+  /// created. Once it exists an empty deck stays empty, so cards the user
+  /// deleted do not come back.
+  Stream<List<FlashcardModel>> streamUserDeck(String userId) {
+    var ownsDeck = false;
+    return streamUserFlashcards(userId).asyncMap((cards) async {
+      ownsDeck = ownsDeck || cards.isNotEmpty || await isDeckSeeded(userId);
+      return ownsDeck ? cards : PredefinedFlashcardsData.allPredefinedCards;
+    });
+  }
+
+  Future<bool> isDeckSeeded(String userId) async {
+    try {
+      final snap = await _provider.collection('users').doc(userId).get();
+      final data = snap.data() as Map<String, dynamic>?;
+      return data?['hasSeededPredefinedCards'] == true;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> createFlashcard(String userId, FlashcardModel card) async {
@@ -48,12 +59,10 @@ class FlashcardRepository {
   Future<void> seedPredefinedCardsIfEmpty(String userId) async {
     try {
       final userDocRef = _provider.collection('users').doc(userId);
-      final userDocSnap = await userDocRef.get();
-      final userData = userDocSnap.data() as Map<String, dynamic>?;
-      final bool alreadySeeded = userData?['hasSeededPredefinedCards'] == true;
 
       // If user has already been seeded once, NEVER re-insert deleted cards!
-      if (alreadySeeded) {
+      if ((await userDocRef.get()).data() case final Map<String, dynamic> data
+          when data['hasSeededPredefinedCards'] == true) {
         return;
       }
 
@@ -76,36 +85,8 @@ class FlashcardRepository {
 
       await updateUserAggregateStats(userId, action: 'seeded');
     } catch (e) {
-      // ignore
+      debugPrint('Error seeding starter cards: $e');
     }
-  }
-
-  Future<void> updateAllCardsTimestampsToToday(String userId) async {
-    try {
-      final cardsCol = _provider.collection('users/$userId/flashcards');
-      final snap = await cardsCol.get();
-      for (final doc in snap.docs) {
-        final data = doc.data() as Map<String, dynamic>?;
-        final createdVal = data?['createdAt'];
-        bool needsUpdate = false;
-        if (createdVal == null) {
-          needsUpdate = true;
-        } else if (createdVal is Timestamp) {
-          if (createdVal.toDate().year <= 2025) {
-            needsUpdate = true;
-          }
-        } else if (createdVal is String && createdVal.contains('2025')) {
-          needsUpdate = true;
-        }
-
-        if (needsUpdate) {
-          await doc.reference.update({
-            'createdAt': FieldValue.serverTimestamp(),
-            'updatedAt': FieldValue.serverTimestamp(),
-          });
-        }
-      }
-    } catch (_) {}
   }
 
   Future<void> markCardAsRead(
@@ -118,6 +99,7 @@ class FlashcardRepository {
       final updateData = <String, dynamic>{
         'isRead': true,
         'updatedAt': FieldValue.serverTimestamp(),
+        'lastReviewedAt': FieldValue.serverTimestamp(),
         'reviewCount': FieldValue.increment(1),
       };
       if (difficulty != null) {
@@ -134,7 +116,11 @@ class FlashcardRepository {
     String? cardId,
   }) async {
     try {
-      final snap = await _provider.collection('users/$userId/flashcards').get();
+      // The live card listeners keep the cache current, so there is no need to
+      // download the whole collection again after every change.
+      final snap = await _provider
+          .collection('users/$userId/flashcards')
+          .get(const GetOptions(source: Source.cache));
       final docs = snap.docs;
       int mastered = 0;
       int learning = 0;

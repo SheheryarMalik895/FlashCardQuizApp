@@ -2,15 +2,31 @@ import 'package:flutter/material.dart';
 
 class AppColors {
   // Brand Colors
-  static const Color primary = Color(0xFF00C6A8); // Emerald Green
-  static const Color primaryDark = Color(0xFF00A89A); // Deep Emerald
+  static Color _primary = const Color(0xFF00C6A8); // Emerald Green
+  static Color _primaryDark = const Color(0xFF00A89A); // Deep Emerald
+
+  /// Accent colors; they follow the theme picked in settings.
+  static Color get primary => _primary;
+  static Color get primaryDark => _primaryDark;
+
+  static void applyAccent({required Color primary, required Color primaryDark}) {
+    _primary = primary;
+    _primaryDark = primaryDark;
+  }
+
   static const Color secondary = Color(0xFF00796B); // Teal
+
+  /// Teal for text and icons; lighter in dark mode, where [secondary] is too
+  /// dark to read.
+  static Color secondaryText(bool isDark) =>
+      isDark ? const Color(0xFF4DB6AC) : secondary;
+
   static const Color accent = Color(0xFFFF7A1A); // Orange accent
   static const Color accentLight = Color(0xFFFFE8D6); // Orange soft tint
 
   // Gradients
-  static const LinearGradient primaryGradient = LinearGradient(
-    colors: [Color(0xFF00C6A8), Color(0xFF00A89A)],
+  static LinearGradient get primaryGradient => LinearGradient(
+    colors: [_primary, _primaryDark],
     begin: Alignment.centerLeft,
     end: Alignment.centerRight,
   );

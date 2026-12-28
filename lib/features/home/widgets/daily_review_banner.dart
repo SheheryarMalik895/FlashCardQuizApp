@@ -15,7 +15,7 @@ class DailyReviewBanner extends StatelessWidget {
     super.key,
     required this.progress,
     required this.totalCount,
-    this.streakDays = 7,
+    this.streakDays = 1,
     this.onStartQuiz,
   });
 
@@ -120,15 +120,15 @@ class DailyReviewBanner extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
+                              Icon(
                                 Icons.play_arrow_rounded,
                                 color: AppColors.primaryDark,
                                 size: 18,
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                totalCount > 0 ? 'Start Quick Quiz' : 'Add Flashcard',
-                                style: const TextStyle(
+                                totalCount > 0 ? 'Start Practice' : 'Add Flashcard',
+                                style: TextStyle(
                                   color: AppColors.primaryDark,
                                   fontWeight: FontWeight.w700,
                                   fontSize: 13,

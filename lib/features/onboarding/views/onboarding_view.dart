@@ -32,12 +32,16 @@ class OnboardingView extends StatelessWidget {
         'icon': Icons.emoji_events_rounded,
         'title': 'Track Progress',
         'desc':
-            'See your learning streak, accuracy rate, weekly stats, and celebrate your improvement over time.',
+            'See your learning streak, daily goal, and how many cards you have mastered in every category.',
       },
     ];
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? AppColors.textPrimaryDark : AppColors.textPrimary;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: isDark ? AppColors.backgroundDark : AppColors.surface,
       body: SafeArea(
         child: Padding(
           padding: AppSpacing.pagePadding,
@@ -56,7 +60,7 @@ class OnboardingView extends StatelessWidget {
                   child: Text(
                     'Skip',
                     style: AppTextStyles.textTheme.bodyMedium?.copyWith(
-                      color: AppColors.textSecondary,
+                      color: mutedColor,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -95,7 +99,7 @@ class OnboardingView extends StatelessWidget {
                             page['title'] as String,
                             style: AppTextStyles.textTheme.headlineLarge?.copyWith(
                               fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
+                              color: titleColor,
                             ),
                             textAlign: TextAlign.center,
                           ),
@@ -105,7 +109,7 @@ class OnboardingView extends StatelessWidget {
                             child: Text(
                               page['desc'] as String,
                               style: AppTextStyles.textTheme.bodyMedium?.copyWith(
-                                color: AppColors.textSecondary,
+                                color: mutedColor,
                                 height: 1.5,
                               ),
                               textAlign: TextAlign.center,
@@ -130,7 +134,7 @@ class OnboardingView extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: ctrl.pageIndex.value == i
                             ? AppColors.primary
-                            : AppColors.border,
+                            : (isDark ? AppColors.borderDark : AppColors.border),
                         borderRadius: AppShapes.pillRadius,
                       ),
                     ),

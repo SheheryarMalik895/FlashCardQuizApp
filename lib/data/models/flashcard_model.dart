@@ -14,6 +14,9 @@ class FlashcardModel {
   final DateTime createdAt;
   final DateTime updatedAt;
 
+  /// When the answer was last studied; null if never.
+  final DateTime? lastReviewedAt;
+
   FlashcardModel({
     required this.id,
     required this.question,
@@ -27,6 +30,7 @@ class FlashcardModel {
     this.reviewCount = 0,
     required this.createdAt,
     required this.updatedAt,
+    this.lastReviewedAt,
   });
 
   factory FlashcardModel.fromDoc(DocumentSnapshot doc) {
@@ -44,6 +48,7 @@ class FlashcardModel {
       reviewCount: (data['reviewCount'] as num?)?.toInt() ?? 0,
       createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       updatedAt: (data['updatedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      lastReviewedAt: (data['lastReviewedAt'] as Timestamp?)?.toDate(),
     );
   }
 
@@ -72,6 +77,7 @@ class FlashcardModel {
     int? reviewCount,
     DateTime? createdAt,
     DateTime? updatedAt,
+    DateTime? lastReviewedAt,
   }) {
     return FlashcardModel(
       id: id ?? this.id,
@@ -86,6 +92,7 @@ class FlashcardModel {
       reviewCount: reviewCount ?? this.reviewCount,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
+      lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
     );
   }
 
@@ -102,5 +109,7 @@ class FlashcardModel {
     'learningLevel': learningLevel,
     'createdAt': Timestamp.fromDate(createdAt),
     'updatedAt': Timestamp.fromDate(updatedAt),
+    if (lastReviewedAt != null)
+      'lastReviewedAt': Timestamp.fromDate(lastReviewedAt!),
   };
 }

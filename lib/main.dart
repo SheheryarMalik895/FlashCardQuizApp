@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
@@ -29,6 +30,7 @@ Future<void> main() async {
     );
   }
   await GetStorage.init();
+  SettingsService.applySavedAccent(GetStorage());
   runApp(MyApp(firebaseInitialized: firebaseOk));
 }
 
@@ -55,16 +57,19 @@ class MyApp extends StatelessWidget {
       initialRoute: AppRoutes.splash,
       getPages: AppPages.pages,
       builder: (context, child) {
-        if (!Get.isRegistered<SettingsService>()) {
-          return child ?? const SizedBox();
-        }
+        // Status bar style for screens without an app bar.
+        final screen = AnnotatedRegion<SystemUiOverlayStyle>(
+          value: Theme.of(context).appBarTheme.systemOverlayStyle!,
+          child: child ?? const SizedBox(),
+        );
+        if (!Get.isRegistered<SettingsService>()) return screen;
         final settings = Get.find<SettingsService>();
         return Obx(() {
           return MediaQuery(
             data: MediaQuery.of(context).copyWith(
               textScaler: TextScaler.linear(settings.fontScale.value),
             ),
-            child: child ?? const SizedBox(),
+            child: screen,
           );
         });
       },

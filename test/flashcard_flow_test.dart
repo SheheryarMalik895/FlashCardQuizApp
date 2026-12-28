@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
@@ -54,9 +56,6 @@ class MockFlashcardRepository extends FlashcardRepository {
   Future<void> seedPredefinedCardsIfEmpty(String userId) async {}
 
   @override
-  Future<void> updateAllCardsTimestampsToToday(String userId) async {}
-
-  @override
   Future<void> updateUserAggregateStats(
     String userId, {
     String action = 'updated',
@@ -70,7 +69,7 @@ void main() {
   setUpAll(() async {
     const channel = MethodChannel('plugins.flutter.io/path_provider');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, (MethodCall methodCall) async => '.');
+        .setMockMethodCallHandler(channel, (MethodCall methodCall) async => Directory.systemTemp.createTempSync('flashcard_test').path);
     await GetStorage.init();
   });
 
@@ -137,6 +136,7 @@ void main() {
         topic: 'Dart',
         isFavorite: false,
         difficulty: 'hard',
+        isRead: true,
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
       );

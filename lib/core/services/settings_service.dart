@@ -8,11 +8,14 @@ import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 
+import '../../app/theme/app_colors.dart';
+import '../../app/theme/app_theme.dart';
 import '../../data/models/flashcard_model.dart';
 import '../../data/repositories/auth_repository.dart';
 import '../../data/repositories/flashcard_repository.dart';
 import '../../features/flashcards/controllers/flashcard_controller.dart';
 import '../../features/home/controllers/home_controller.dart';
+import '../utils/app_snackbar.dart';
 
 class ThemeColorOption {
   final String name;
@@ -97,10 +100,7 @@ class SettingsService extends GetxService {
   void _loadSettings() {
     isDarkMode.value = _box.read<bool>('is_dark_mode') ?? (Get.isPlatformDarkMode);
     selectedThemeName.value = _box.read<String>('selected_theme_name') ?? 'Emerald Green';
-    final savedColorValue = _box.read<int>('selected_primary_color');
-    if (savedColorValue != null) {
-      primaryColor.value = Color(savedColorValue);
-    }
+    _applyAccent();
 
     fontSize.value = _box.read<String>('font_size') ?? 'M';
     fontScale.value = _calcFontScale(fontSize.value);
@@ -141,13 +141,11 @@ class SettingsService extends GetxService {
           _write('is_dark_mode', isDarkMode.value);
           Get.changeThemeMode(isDarkMode.value ? ThemeMode.dark : ThemeMode.light);
         }
-        if (data['selectedThemeName'] is String) {
+        if (data['selectedThemeName'] is String &&
+            data['selectedThemeName'] != selectedThemeName.value) {
           selectedThemeName.value = data['selectedThemeName'] as String;
           _write('selected_theme_name', selectedThemeName.value);
-        }
-        if (data['selectedPrimaryColor'] is int) {
-          primaryColor.value = Color(data['selectedPrimaryColor'] as int);
-          _write('selected_primary_color', data['selectedPrimaryColor'] as int);
+          _refreshAccent();
         }
         if (data['fontSize'] is String) {
           fontSize.value = data['fontSize'] as String;
@@ -221,18 +219,38 @@ class SettingsService extends GetxService {
       'selectedThemeName': theme.name,
       'selectedPrimaryColor': theme.primary.toARGB32(),
     });
-    if (showSnackbar && Get.context != null) {
-      try {
-        Get.snackbar(
-          'Theme Updated',
-          'Switched theme accent to ${theme.name}',
-          snackPosition: SnackPosition.BOTTOM,
-          backgroundColor: theme.primary.withValues(alpha: 0.15),
-          colorText: theme.primary,
-          duration: const Duration(seconds: 2),
-        );
-      } catch (_) {}
+    _refreshAccent();
+    if (showSnackbar) {
+      showAppSnackbar('Theme Updated', 'Switched theme accent to ${theme.name}');
     }
+  }
+
+  static ThemeColorOption _themeNamed(String? name) => availableThemes.firstWhere(
+    (t) => t.name == name,
+    orElse: () => availableThemes.first,
+  );
+
+  /// Loads the accent before the first frame, so the app does not start in the
+  /// default color and then switch.
+  static void applySavedAccent(GetStorage box) {
+    final theme = _themeNamed(box.read<String>('selected_theme_name'));
+    AppColors.applyAccent(primary: theme.primary, primaryDark: theme.primaryDark);
+  }
+
+  void _applyAccent() {
+    final theme = _themeNamed(selectedThemeName.value);
+    primaryColor.value = theme.primary;
+    AppColors.applyAccent(primary: theme.primary, primaryDark: theme.primaryDark);
+  }
+
+  /// Applies the accent and rebuilds every screen with it.
+  void _refreshAccent() {
+    _applyAccent();
+    if (Get.context == null) return;
+    Get.rootController
+      ..theme = AppTheme.lightTheme
+      ..darkTheme = AppTheme.darkTheme
+      ..update();
   }
 
   void setFontSize(String size) {
@@ -282,17 +300,14 @@ class SettingsService extends GetxService {
       if (Get.isRegistered<HomeController>()) {
         Get.find<HomeController>().userCustomName.value = trimmed;
       }
-      if (Get.context != null) {
-        try {
-          Get.snackbar(
-            'Profile Updated',
-            'Display name updated to $trimmed',
-            snackPosition: SnackPosition.BOTTOM,
-          );
-        } catch (_) {}
-      }
+      showAppSnackbar('Profile Updated', 'Display name updated to $trimmed');
     } catch (e) {
       debugPrint('Error updating display name: $e');
+      showAppSnackbar(
+        'Could not update name',
+        'Check your connection and try again.',
+        isError: true,
+      );
     }
   }
 
@@ -347,6 +362,9 @@ class SettingsService extends GetxService {
         'topic': c.topic,
         'difficulty': c.difficulty,
         'isFavorite': c.isFavorite,
+        'isRead': c.isRead,
+        'reviewCount': c.reviewCount,
+        'lastReviewedAt': c.lastReviewedAt?.toIso8601String(),
         'createdAt': c.createdAt.toIso8601String(),
         'updatedAt': c.updatedAt.toIso8601String(),
       }).toList(),
@@ -367,11 +385,14 @@ class SettingsService extends GetxService {
       final rawList = decoded['flashcards'] as List<dynamic>;
       final List<FlashcardModel> importedCards = [];
 
-      for (final item in rawList) {
+      for (final (index, item) in rawList.indexed) {
         if (item is Map<String, dynamic>) {
+          final id = item['id']?.toString() ?? '';
           importedCards.add(
             FlashcardModel(
-              id: item['id']?.toString() ?? '',
+              id: id.isNotEmpty
+                  ? id
+                  : 'card_${DateTime.now().millisecondsSinceEpoch}_$index',
               question: item['question']?.toString() ?? '',
               answer: item['answer']?.toString() ?? '',
               categoryId: item['categoryId']?.toString() ?? 'general',
@@ -379,6 +400,10 @@ class SettingsService extends GetxService {
               topic: item['topic']?.toString() ?? '',
               difficulty: item['difficulty']?.toString() ?? 'medium',
               isFavorite: item['isFavorite'] == true,
+              isRead: item['isRead'] == true,
+              reviewCount: (item['reviewCount'] as num?)?.toInt() ?? 0,
+              lastReviewedAt:
+                  DateTime.tryParse(item['lastReviewedAt']?.toString() ?? ''),
               createdAt: item['createdAt'] != null
                   ? DateTime.tryParse(item['createdAt']) ?? DateTime.now()
                   : DateTime.now(),
@@ -408,12 +433,10 @@ class SettingsService extends GetxService {
 
       // Refresh in controllers
       if (Get.isRegistered<FlashcardController>()) {
-        final fctrl = Get.find<FlashcardController>();
-        fctrl.flashcards.addAll(importedCards);
+        _mergeCards(Get.find<FlashcardController>().flashcards, importedCards);
       }
       if (Get.isRegistered<HomeController>()) {
-        final hctrl = Get.find<HomeController>();
-        hctrl.allFlashcards.addAll(importedCards);
+        _mergeCards(Get.find<HomeController>().allFlashcards, importedCards);
       }
 
       return importedCards.length;
@@ -421,6 +444,15 @@ class SettingsService extends GetxService {
       debugPrint('Restore error: $e');
       rethrow;
     }
+  }
+
+  /// Replaces cards that already exist and adds the rest.
+  void _mergeCards(RxList<FlashcardModel> target, List<FlashcardModel> imported) {
+    final importedIds = imported.map((c) => c.id).toSet();
+    target.assignAll([
+      ...imported,
+      ...target.where((c) => !importedIds.contains(c.id)),
+    ]);
   }
 
   @override

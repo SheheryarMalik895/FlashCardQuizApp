@@ -8,11 +8,11 @@ import '../../../core/constants/shapes.dart';
 import '../../../core/constants/spacing.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/bottom_navigation_shell.dart';
+import '../../../core/widgets/level_badge.dart';
 import '../../../core/services/auth_service.dart';
 import '../../../core/services/settings_service.dart';
 import '../../../data/data_sources/predefined_flashcards_data.dart';
 
-import '../../flashcards/controllers/flashcard_controller.dart';
 import '../../flashcards/views/flashcards_view.dart';
 import '../controllers/home_controller.dart';
 import '../widgets/category_card.dart';
@@ -27,11 +27,6 @@ class HomeView extends StatelessWidget {
     final HomeController ctrl = Get.find<HomeController>();
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-
-    // Ensure FlashcardController is available
-    if (!Get.isRegistered<FlashcardController>()) {
-      Get.lazyPut<FlashcardController>(() => FlashcardController(Get.find()));
-    }
 
     return Obx(() {
       switch (ctrl.tabIndex.value) {
@@ -79,16 +74,14 @@ class HomeView extends StatelessWidget {
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      Text(
-                        'Hello, ${ctrl.userDisplayName} 👋',
-                        style: AppTextStyles.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w800,
-                          color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
+                  Text(
+                    'Hello, ${ctrl.userDisplayName} 👋',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.textTheme.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimary,
+                    ),
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -109,7 +102,7 @@ class HomeView extends StatelessWidget {
                       color: AppColors.primary.withValues(alpha: 0.12),
                       borderRadius: AppShapes.chipRadius,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.add_rounded,
                       color: AppColors.primary,
                       size: 20,
@@ -137,7 +130,7 @@ class HomeView extends StatelessWidget {
                       streakDays: ctrl.streakDays.value,
                       onStartQuiz: () {
                         if (ctrl.totalCards > 0) {
-                          ctrl.changeTab(1);
+                          ctrl.startPractice();
                         } else {
                           Get.toNamed(AppRoutes.addFlashcard);
                         }
@@ -217,7 +210,7 @@ class HomeView extends StatelessWidget {
                               ),
                               child: Text(
                                 '${ctrl.categories.length}',
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.primary,
@@ -269,7 +262,7 @@ class HomeView extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    _buildRecentFlashcardsList(ctrl, isDark),
+                    _buildRecentFlashcardsList(context, ctrl, isDark),
                     const SizedBox(height: 20),
                   ],
                 ),
@@ -281,7 +274,11 @@ class HomeView extends StatelessWidget {
     });
   }
 
-  Widget _buildRecentFlashcardsList(HomeController ctrl, bool isDark) {
+  Widget _buildRecentFlashcardsList(
+    BuildContext context,
+    HomeController ctrl,
+    bool isDark,
+  ) {
     if (ctrl.allFlashcards.isEmpty) {
       return AppCard(
         padding: const EdgeInsets.all(24),
@@ -294,7 +291,7 @@ class HomeView extends StatelessWidget {
                   color: AppColors.primary.withValues(alpha: 0.12),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.note_add_rounded,
                   color: AppColors.primary,
                   size: 32,
@@ -345,7 +342,7 @@ class HomeView extends StatelessWidget {
                     color: AppColors.primary.withValues(alpha: 0.10),
                     borderRadius: AppShapes.inputRadius,
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.quiz_rounded,
                     color: AppColors.primary,
                     size: 20,
@@ -383,7 +380,7 @@ class HomeView extends StatelessWidget {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          _buildDifficultyBadge(card.difficulty),
+                          LevelBadge(card: card),
                           Text(
                             card.categoryName,
                             style: TextStyle(
@@ -401,10 +398,10 @@ class HomeView extends StatelessWidget {
                               ),
                               child: Text(
                                 card.topic,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: AppColors.secondary,
+                                  color: AppColors.secondaryText(isDark),
                                 ),
                               ),
                             ),
@@ -426,31 +423,6 @@ class HomeView extends StatelessWidget {
           ),
         );
       }).toList(),
-    );
-  }
-
-  Widget _buildDifficultyBadge(String difficulty) {
-    Color bg;
-    Color fg;
-    final d = difficulty.toLowerCase();
-    if (d == 'easy') {
-      bg = AppColors.easyBadge;
-      fg = AppColors.easyBadgeText;
-    } else if (d == 'medium') {
-      bg = AppColors.mediumBadge;
-      fg = AppColors.mediumBadgeText;
-    } else {
-      bg = AppColors.hardBadge;
-      fg = AppColors.hardBadgeText;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: bg, borderRadius: AppShapes.chipRadius),
-      child: Text(
-        d.isEmpty ? d : d[0].toUpperCase() + d.substring(1),
-        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: fg),
-      ),
     );
   }
 
@@ -511,8 +483,8 @@ class HomeView extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceAround,
                   children: [
-                    _buildProgressStatItem('Easy', '${ctrl.masteredCards}', AppColors.success, isDark),
-                    _buildProgressStatItem('Medium', '${ctrl.learningCards}', AppColors.warning, isDark),
+                    _buildProgressStatItem('Mastered', '${ctrl.masteredCards}', AppColors.success, isDark),
+                    _buildProgressStatItem('Learning', '${ctrl.learningCards}', AppColors.warning, isDark),
                     _buildProgressStatItem('Hard', '${ctrl.hardCards}', AppColors.error, isDark),
                   ],
                 ),
@@ -556,14 +528,19 @@ class HomeView extends StatelessWidget {
                               Row(
                                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                 children: [
-                                  Text(
-                                    cat.name,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 16,
-                                      color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimary,
+                                  Expanded(
+                                    child: Text(
+                                      cat.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 16,
+                                        color: isDark ? AppColors.textPrimaryDark : AppColors.textPrimary,
+                                      ),
                                     ),
                                   ),
+                                  const SizedBox(width: 8),
                                   Text(
                                     '${cat.progressPercent}%',
                                     style: TextStyle(
@@ -705,8 +682,10 @@ class HomeView extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Wrap(
+                    Expanded(
+                      child: Wrap(
                       spacing: 8,
+                      runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Container(
@@ -740,16 +719,13 @@ class HomeView extends StatelessWidget {
                               ),
                             ),
                           ),
-                        _buildDifficultyBadge(card.difficulty),
+                        LevelBadge(card: card),
                       ],
+                    ),
                     ),
                     IconButton(
                       icon: const Icon(Icons.favorite_rounded, color: AppColors.accent),
-                      onPressed: () {
-                        if (Get.isRegistered<FlashcardController>()) {
-                          Get.find<FlashcardController>().toggleFavorite(card);
-                        }
-                      },
+                      onPressed: () => ctrl.toggleFavorite(card),
                     ),
                   ],
                 ),
@@ -850,7 +826,7 @@ class HomeView extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '${ctrl.streakDays.value} ${ctrl.streakDays.value == 1 ? 'day' : 'days'} streak • ${settings.dailyGoal.value} cards/day goal',
+                          '${ctrl.streakDays.value} ${ctrl.streakDays.value == 1 ? 'day' : 'days'} streak • ${ctrl.cardsReviewedToday}/${settings.dailyGoal.value} cards today',
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w700,
@@ -861,9 +837,7 @@ class HomeView extends StatelessWidget {
                         ClipRRect(
                           borderRadius: BorderRadius.circular(4),
                           child: LinearProgressIndicator(
-                            value: (ctrl.totalCards > 0
-                                ? (ctrl.masteredCards / settings.dailyGoal.value).clamp(0.0, 1.0)
-                                : 0.6),
+                            value: (ctrl.cardsReviewedToday / settings.dailyGoal.value).clamp(0.0, 1.0),
                             backgroundColor: isDark ? AppColors.borderDark : const Color(0xFFE2E8F0),
                             valueColor: AlwaysStoppedAnimation<Color>(primary),
                             minHeight: 6,
@@ -1281,7 +1255,7 @@ class HomeView extends StatelessWidget {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                user?.email ?? 'learner@flashcardquiz.app',
+                                user?.email ?? 'Not signed in',
                                 style: TextStyle(
                                   fontSize: 13,
                                   color: isDark ? AppColors.textSecondaryDark : AppColors.textSecondary,
@@ -1387,6 +1361,7 @@ class HomeView extends StatelessWidget {
             style: ElevatedButton.styleFrom(
               backgroundColor: primary,
               foregroundColor: Colors.white,
+              minimumSize: const Size(88, 44),
             ),
             onPressed: () {
               final newName = textCtrl.text.trim();
@@ -1475,8 +1450,8 @@ class HomeView extends StatelessWidget {
                       ? Icon(Icons.check_circle_rounded, color: t.primary)
                       : null,
                   onTap: () {
-                    settings.setTheme(t);
                     Get.back();
+                    settings.setTheme(t);
                   },
                 );
               }),

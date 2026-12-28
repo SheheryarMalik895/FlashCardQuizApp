@@ -42,8 +42,12 @@ class _RegisterViewState extends State<RegisterView> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? AppColors.textPrimaryDark : AppColors.textPrimary;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: isDark ? AppColors.backgroundDark : AppColors.surface,
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 20),
@@ -73,14 +77,14 @@ class _RegisterViewState extends State<RegisterView> {
                             style: AppTextStyles.textTheme.displayLarge?.copyWith(
                               fontSize: 28,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
+                              color: titleColor,
                             ),
                           ),
                           const SizedBox(height: 6),
                           Text(
                             'Join Flashcard Quiz to master your topics',
                             style: AppTextStyles.textTheme.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
+                              color: mutedColor,
                             ),
                           ),
                           const SizedBox(height: 28),
@@ -89,9 +93,9 @@ class _RegisterViewState extends State<RegisterView> {
                             label: 'Email',
                             hint: 'Enter your email address',
                             keyboardType: TextInputType.emailAddress,
-                            prefixIcon: const Icon(
+                            prefixIcon: Icon(
                               Icons.email_outlined,
-                              color: AppColors.textSecondary,
+                              color: mutedColor,
                               size: 20,
                             ),
                             onChanged: (v) => ctrl.email.value = v.trim(),
@@ -111,9 +115,9 @@ class _RegisterViewState extends State<RegisterView> {
                             label: 'Password',
                             hint: 'Create a password (min. 6 characters)',
                             obscureText: _obscurePassword,
-                            prefixIcon: const Icon(
+                            prefixIcon: Icon(
                               Icons.lock_outline_rounded,
-                              color: AppColors.textSecondary,
+                              color: mutedColor,
                               size: 20,
                             ),
                             suffixIcon: IconButton(
@@ -121,7 +125,7 @@ class _RegisterViewState extends State<RegisterView> {
                                 _obscurePassword
                                     ? Icons.visibility_off_outlined
                                     : Icons.visibility_outlined,
-                                color: AppColors.textSecondary,
+                                color: mutedColor,
                                 size: 20,
                               ),
                               onPressed: () {
@@ -147,9 +151,9 @@ class _RegisterViewState extends State<RegisterView> {
                             label: 'Confirm Password',
                             hint: 'Re-enter your password',
                             obscureText: _obscurePassword,
-                            prefixIcon: const Icon(
+                            prefixIcon: Icon(
                               Icons.lock_reset_rounded,
-                              color: AppColors.textSecondary,
+                              color: mutedColor,
                               size: 20,
                             ),
                             validator: (v) {
@@ -169,6 +173,8 @@ class _RegisterViewState extends State<RegisterView> {
                               loading: ctrl.isLoading.value,
                               onPressed: () {
                                 if (_formKey.currentState?.validate() ?? false) {
+                                  ctrl.email.value = _emailCtrl.text.trim();
+                                  ctrl.password.value = _passwordCtrl.text;
                                   ctrl.register();
                                 }
                               },
@@ -181,7 +187,7 @@ class _RegisterViewState extends State<RegisterView> {
                               Text(
                                 'Already have an account? ',
                                 style: AppTextStyles.textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: mutedColor,
                                 ),
                               ),
                               GestureDetector(

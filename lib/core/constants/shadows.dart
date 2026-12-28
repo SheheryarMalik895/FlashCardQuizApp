@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../app/theme/app_colors.dart';
+
 class AppShadows {
   // Subtle card shadow
   static const List<BoxShadow> card = [
@@ -19,12 +21,12 @@ class AppShadows {
     ),
   ];
 
-  // Primary emerald button glow
-  static const List<BoxShadow> primaryButton = [
+  // Primary button glow, tinted with the current accent
+  static List<BoxShadow> get primaryButton => [
     BoxShadow(
-      color: Color(0x3300C6A8),
+      color: AppColors.primary.withValues(alpha: 0.2),
       blurRadius: 14,
-      offset: Offset(0, 6),
+      offset: const Offset(0, 6),
     ),
   ];
 

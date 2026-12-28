@@ -40,8 +40,12 @@ class _LoginViewState extends State<LoginView> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? AppColors.textPrimaryDark : AppColors.textPrimary;
+    final mutedColor = isDark ? AppColors.textSecondaryDark : AppColors.textSecondary;
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: isDark ? AppColors.backgroundDark : AppColors.surface,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -65,14 +69,14 @@ class _LoginViewState extends State<LoginView> {
                             style: AppTextStyles.textTheme.displayLarge?.copyWith(
                               fontSize: 28,
                               fontWeight: FontWeight.w800,
-                              color: AppColors.textPrimary,
+                              color: titleColor,
                             ),
                           ),
                           const SizedBox(height: 6),
                           Text(
                             'Sign in to continue practicing your flashcards',
                             style: AppTextStyles.textTheme.bodyMedium?.copyWith(
-                              color: AppColors.textSecondary,
+                              color: mutedColor,
                             ),
                           ),
                           const SizedBox(height: 28),
@@ -81,9 +85,9 @@ class _LoginViewState extends State<LoginView> {
                             label: 'Email',
                             hint: 'Enter your email address',
                             keyboardType: TextInputType.emailAddress,
-                            prefixIcon: const Icon(
+                            prefixIcon: Icon(
                               Icons.email_outlined,
-                              color: AppColors.textSecondary,
+                              color: mutedColor,
                               size: 20,
                             ),
                             onChanged: (v) => ctrl.email.value = v.trim(),
@@ -103,9 +107,9 @@ class _LoginViewState extends State<LoginView> {
                             label: 'Password',
                             hint: 'Enter your password',
                             obscureText: _obscurePassword,
-                            prefixIcon: const Icon(
+                            prefixIcon: Icon(
                               Icons.lock_outline_rounded,
-                              color: AppColors.textSecondary,
+                              color: mutedColor,
                               size: 20,
                             ),
                             suffixIcon: IconButton(
@@ -113,7 +117,7 @@ class _LoginViewState extends State<LoginView> {
                                 _obscurePassword
                                     ? Icons.visibility_off_outlined
                                     : Icons.visibility_outlined,
-                                color: AppColors.textSecondary,
+                                color: mutedColor,
                                 size: 20,
                               ),
                               onPressed: () {
@@ -140,6 +144,10 @@ class _LoginViewState extends State<LoginView> {
                               loading: ctrl.isLoading.value,
                               onPressed: () {
                                 if (_formKey.currentState?.validate() ?? false) {
+                                  // The register screen shares this controller, so send
+                                  // what this form shows.
+                                  ctrl.email.value = _emailCtrl.text.trim();
+                                  ctrl.password.value = _passwordCtrl.text;
                                   ctrl.signIn();
                                 }
                               },
@@ -152,7 +160,7 @@ class _LoginViewState extends State<LoginView> {
                               Text(
                                 "Don't have an account? ",
                                 style: AppTextStyles.textTheme.bodyMedium?.copyWith(
-                                  color: AppColors.textSecondary,
+                                  color: mutedColor,
                                 ),
                               ),
                               GestureDetector(

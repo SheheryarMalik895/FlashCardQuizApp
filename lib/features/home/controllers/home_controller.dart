@@ -17,9 +17,8 @@ class HomeController extends GetxController {
 
   final RxInt tabIndex = 0.obs;
   final RxList<FlashcardModel> allFlashcards = <FlashcardModel>[].obs;
-  final RxList<FlashcardModel> _userCards = <FlashcardModel>[].obs;
   final RxBool isLoading = false.obs;
-  final RxInt streakDays = 7.obs;
+  final RxInt streakDays = 1.obs;
   final RxString userCustomName = ''.obs;
 
   HomeController(this._repo);
@@ -27,12 +26,8 @@ class HomeController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    _loadInitialCards();
+    allFlashcards.assignAll(PredefinedFlashcardsData.allPredefinedCards);
     _listenToFlashcards();
-  }
-
-  void _loadInitialCards() {
-    _rebuildFlashcardsList();
   }
 
   void _listenToFlashcards() {
@@ -42,9 +37,7 @@ class HomeController extends GetxController {
     final user = authRepo?.currentUser;
     if (user != null) {
       _repo.recordActiveSession(user.uid);
-      _repo.seedPredefinedCardsIfEmpty(user.uid).then((_) {
-        _repo.updateAllCardsTimestampsToToday(user.uid);
-      });
+      _repo.seedPredefinedCardsIfEmpty(user.uid);
 
       _profileSub = _repo.streamUserProfile(user.uid).listen((profile) {
         if (profile != null) {
@@ -60,12 +53,10 @@ class HomeController extends GetxController {
       });
 
       _sub = _repo
-          .streamUserFlashcards(user.uid)
+          .streamUserDeck(user.uid)
           .listen(
             (list) {
-              _userCards.assignAll(list);
-              _rebuildFlashcardsList();
-              _repo.updateUserAggregateStats(user.uid);
+              allFlashcards.assignAll(list);
               isLoading.value = false;
             },
             onError: (e) {
@@ -86,46 +77,33 @@ class HomeController extends GetxController {
       await _repo.seedPredefinedCardsIfEmpty(user.uid);
       await _repo.updateUserAggregateStats(user.uid);
     }
-    _rebuildFlashcardsList();
-  }
-
-  void _rebuildFlashcardsList() {
-    if (_userCards.isNotEmpty) {
-      allFlashcards.assignAll(_userCards);
-    } else {
-      allFlashcards.assignAll(PredefinedFlashcardsData.allPredefinedCards);
-    }
   }
 
   void changeTab(int idx) => tabIndex.value = idx;
 
+  FlashcardController get _flashcards => Get.isRegistered<FlashcardController>()
+      ? Get.find<FlashcardController>()
+      : Get.put(FlashcardController(_repo));
+
   void openTotalCards() {
-    if (!Get.isRegistered<FlashcardController>()) {
-      Get.lazyPut<FlashcardController>(() => FlashcardController(Get.find()));
-    }
-    final fctrl = Get.find<FlashcardController>();
-    fctrl.selectedCategory.value = 'All';
-    fctrl.selectedDifficulty.value = 'All';
-    fctrl.onlyFavorites.value = false;
-    fctrl.currentIndex.value = 0;
+    _flashcards.clearFilters();
+    changeTab(1);
+  }
+
+  void startPractice() {
+    _flashcards
+      ..clearFilters()
+      ..viewMode.value = 'card';
     changeTab(1);
   }
 
   void openMasteredCards() {
-    if (!Get.isRegistered<FlashcardController>()) {
-      Get.lazyPut<FlashcardController>(() => FlashcardController(Get.find()));
-    }
-    final fctrl = Get.find<FlashcardController>();
-    fctrl.filterByMastered();
+    _flashcards.filterByMastered();
     changeTab(1);
   }
 
   void openLearningCards() {
-    if (!Get.isRegistered<FlashcardController>()) {
-      Get.lazyPut<FlashcardController>(() => FlashcardController(Get.find()));
-    }
-    final fctrl = Get.find<FlashcardController>();
-    fctrl.filterByLearning();
+    _flashcards.filterByLearning();
     changeTab(1);
   }
 
@@ -134,11 +112,7 @@ class HomeController extends GetxController {
   }
 
   void openCategory(String categoryName) {
-    if (!Get.isRegistered<FlashcardController>()) {
-      Get.lazyPut<FlashcardController>(() => FlashcardController(Get.find()));
-    }
-    final flashcardCtrl = Get.find<FlashcardController>();
-    flashcardCtrl.selectCategory(categoryName);
+    _flashcards.selectCategory(categoryName);
     changeTab(1);
   }
 
@@ -178,6 +152,14 @@ class HomeController extends GetxController {
       allFlashcards.where((c) => c.isRead && c.difficulty.toLowerCase() == 'hard').length;
 
   int get favoriteCards => allFlashcards.where((c) => c.isFavorite).length;
+
+  int get cardsReviewedToday {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    return allFlashcards
+        .where((c) => c.lastReviewedAt != null && !c.lastReviewedAt!.isBefore(today))
+        .length;
+  }
 
   double get overallMastery {
     if (totalCards == 0) return 0.0;
@@ -238,43 +220,7 @@ class HomeController extends GetxController {
     return list.take(5).toList();
   }
 
-  Future<void> toggleFavorite(FlashcardModel card) async {
-    final idx = allFlashcards.indexWhere((c) => c.id == card.id);
-    final updated = FlashcardModel(
-      id: card.id,
-      question: card.question,
-      answer: card.answer,
-      categoryId: card.categoryId,
-      categoryName: card.categoryName,
-      topic: card.topic,
-      isFavorite: !card.isFavorite,
-      difficulty: card.difficulty,
-      createdAt: card.createdAt,
-      updatedAt: DateTime.now(),
-    );
-
-    if (idx != -1) {
-      allFlashcards[idx] = updated;
-    }
-
-    if (Get.isRegistered<FlashcardController>()) {
-      final fctrl = Get.find<FlashcardController>();
-      final fidx = fctrl.flashcards.indexWhere((c) => c.id == card.id);
-      if (fidx != -1) {
-        fctrl.flashcards[fidx] = updated;
-      }
-    }
-
-    if (Get.isRegistered<AuthRepository>()) {
-      final authRepo = Get.find<AuthRepository>();
-      final user = authRepo.currentUser;
-      if (user != null) {
-        try {
-          await _repo.updateFlashcard(user.uid, updated);
-        } catch (_) {}
-      }
-    }
-  }
+  Future<void> toggleFavorite(FlashcardModel card) => _flashcards.toggleFavorite(card);
 
   @override
   void onClose() {

@@ -1,9 +1,11 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../../core/services/auth_service.dart';
+import '../../../core/services/sound_service.dart';
+import '../../../core/utils/app_snackbar.dart';
 import '../../../data/data_sources/predefined_flashcards_data.dart';
 import '../../../data/models/flashcard_model.dart';
 import '../../../data/repositories/auth_repository.dart';
@@ -14,8 +16,9 @@ class FlashcardController extends GetxController {
   final FlashcardRepository _repo;
   StreamSubscription? _sub;
 
+  final TextEditingController searchController = TextEditingController();
+
   final RxList<FlashcardModel> flashcards = <FlashcardModel>[].obs;
-  final RxList<FlashcardModel> _userCards = <FlashcardModel>[].obs;
   final RxBool isLoading = false.obs;
   final RxString searchQuery = ''.obs;
   final RxString selectedCategory = 'All'.obs;
@@ -26,107 +29,102 @@ class FlashcardController extends GetxController {
   final RxBool showAnswer = false.obs;
   final RxString viewMode = 'card'.obs; // 'card' or 'list'
 
+  /// The card whose answer is open. It stays in [filteredFlashcards] even when
+  /// reading or rating it means it no longer matches the active filter.
+  final RxString _revealedCardId = ''.obs;
+
   FlashcardController(this._repo);
 
   @override
   void onInit() {
     super.onInit();
-    _loadInitialCards();
+    flashcards.assignAll(PredefinedFlashcardsData.allPredefinedCards);
     _listenToUserCards();
   }
 
-  void _loadInitialCards() {
-    _rebuildFlashcardsList();
-  }
-
   void _listenToUserCards() {
-    final authRepo = Get.isRegistered<AuthRepository>() ? Get.find<AuthRepository>() : null;
-    final user = authRepo?.currentUser;
-    if (user != null) {
-      isLoading.value = true;
-      _sub = _repo.streamUserFlashcards(user.uid).listen(
-        (list) {
-          _userCards.assignAll(list);
-          _rebuildFlashcardsList();
-          isLoading.value = false;
-        },
-        onError: (_) {
-          isLoading.value = false;
-        },
-      );
-    }
+    final uid = _currentUserId;
+    if (uid == null) return;
+
+    isLoading.value = true;
+    _sub = _repo.streamUserDeck(uid).listen(
+      (list) {
+        flashcards.assignAll(list);
+        _clampIndex();
+        isLoading.value = false;
+      },
+      onError: (e) {
+        debugPrint('Error streaming flashcards: $e');
+        isLoading.value = false;
+      },
+    );
   }
 
-  void _rebuildFlashcardsList() {
-    if (_userCards.isNotEmpty) {
-      flashcards.assignAll(_userCards);
-    } else {
-      flashcards.assignAll(PredefinedFlashcardsData.allPredefinedCards);
-    }
-
-    if (currentIndex.value >= flashcards.length) {
-      currentIndex.value = flashcards.isEmpty ? 0 : flashcards.length - 1;
-    }
-  }
-
-  void selectCategory(String category) {
+  // ================= Filters =================
+  void _applyFilters({
+    String category = 'All',
+    String difficulty = 'All',
+    String status = 'All',
+    bool favorites = false,
+  }) {
     selectedCategory.value = category;
-    selectedDifficulty.value = 'All';
-    statusFilter.value = 'All';
-    onlyFavorites.value = false;
+    selectedDifficulty.value = difficulty;
+    statusFilter.value = status;
+    onlyFavorites.value = favorites;
     searchQuery.value = '';
-    currentIndex.value = 0;
-    showAnswer.value = false;
+    searchController.clear();
+    _resetPosition();
   }
 
-  void filterByDifficulty(String diff) {
-    selectedDifficulty.value = diff;
-    selectedCategory.value = 'All';
-    statusFilter.value = 'All';
-    onlyFavorites.value = false;
-    searchQuery.value = '';
-    currentIndex.value = 0;
-    showAnswer.value = false;
+  void clearFilters() => _applyFilters();
+  void selectCategory(String category) => _applyFilters(category: category);
+  void filterByDifficulty(String diff) => _applyFilters(difficulty: diff);
+  void filterByLearning() => _applyFilters(status: 'Learning');
+  void filterByMastered() => _applyFilters(status: 'Mastered');
+  void filterByNew() => _applyFilters(status: 'New');
+  void filterByFavorites() => _applyFilters(favorites: true);
+
+  bool get hasActiveFilters =>
+      selectedCategory.value != 'All' ||
+      selectedDifficulty.value != 'All' ||
+      statusFilter.value != 'All' ||
+      onlyFavorites.value ||
+      searchQuery.value.trim().isNotEmpty;
+
+  /// Selects [category] on top of the other filters, or clears it if it is
+  /// already selected.
+  void toggleCategory(String category) {
+    final isSelected =
+        selectedCategory.value.toLowerCase() == category.toLowerCase();
+    selectedCategory.value = isSelected ? 'All' : category;
+    _resetPosition();
   }
 
-  void filterByLearning() {
-    statusFilter.value = 'Learning';
-    selectedDifficulty.value = 'All';
-    selectedCategory.value = 'All';
-    onlyFavorites.value = false;
-    searchQuery.value = '';
-    currentIndex.value = 0;
-    showAnswer.value = false;
+  void search(String query) {
+    searchQuery.value = query;
+    _resetPosition();
   }
 
-  void filterByMastered() {
-    statusFilter.value = 'Mastered';
-    selectedDifficulty.value = 'All';
-    selectedCategory.value = 'All';
-    onlyFavorites.value = false;
-    searchQuery.value = '';
-    currentIndex.value = 0;
-    showAnswer.value = false;
+  void clearSearch() {
+    searchController.clear();
+    search('');
   }
 
-  void filterByNew() {
-    statusFilter.value = 'New';
-    selectedDifficulty.value = 'All';
-    selectedCategory.value = 'All';
-    onlyFavorites.value = false;
-    searchQuery.value = '';
+  void _resetPosition() {
     currentIndex.value = 0;
-    showAnswer.value = false;
+    _hideAnswer();
   }
 
-  void filterByFavorites() {
-    onlyFavorites.value = true;
-    selectedDifficulty.value = 'All';
-    selectedCategory.value = 'All';
-    statusFilter.value = 'All';
-    searchQuery.value = '';
-    currentIndex.value = 0;
+  void _hideAnswer() {
     showAnswer.value = false;
+    _revealedCardId.value = '';
+  }
+
+  void _clampIndex() {
+    final count = filteredFlashcards.length;
+    if (currentIndex.value >= count) {
+      currentIndex.value = count == 0 ? 0 : count - 1;
+    }
   }
 
   List<String> get availableCategories {
@@ -150,115 +148,112 @@ class FlashcardController extends GetxController {
     return cats;
   }
 
-  List<FlashcardModel> get filteredFlashcards {
-    return flashcards.where((card) {
-      if (onlyFavorites.value && !card.isFavorite) {
-        return false;
-      }
-      if (statusFilter.value == 'New' && card.isRead) {
-        return false;
-      }
-      if (statusFilter.value == 'Learning' &&
-          (!card.isRead ||
-              card.difficulty.toLowerCase() == 'easy' ||
-              card.difficulty.toLowerCase() == 'hard')) {
-        return false;
-      }
-      if (statusFilter.value == 'Mastered' &&
-          (!card.isRead || card.difficulty.toLowerCase() != 'easy')) {
-        return false;
-      }
-      if (selectedCategory.value != 'All' &&
-          card.categoryName.toLowerCase() != selectedCategory.value.toLowerCase()) {
-        return false;
-      }
-      if (selectedDifficulty.value != 'All' &&
-          card.difficulty.toLowerCase() != selectedDifficulty.value.toLowerCase()) {
-        return false;
-      }
-      if (searchQuery.value.trim().isNotEmpty) {
-        final q = searchQuery.value.trim().toLowerCase();
-        final matchQ = card.question.toLowerCase().contains(q);
-        final matchA = card.answer.toLowerCase().contains(q);
-        final matchC = card.categoryName.toLowerCase().contains(q);
-        final matchT = card.topic.toLowerCase().contains(q);
-        if (!matchQ && !matchA && !matchC && !matchT) {
-          return false;
-        }
-      }
-      return true;
-    }).toList();
+  List<FlashcardModel> get filteredFlashcards => flashcards.where(_matches).toList();
+
+  bool _matches(FlashcardModel card) {
+    if (card.id == _revealedCardId.value) return true;
+    if (onlyFavorites.value && !card.isFavorite) return false;
+
+    final difficulty = card.difficulty.toLowerCase();
+    switch (statusFilter.value) {
+      case 'New':
+        if (card.isRead) return false;
+      case 'Learning':
+        if (!card.isRead || difficulty == 'easy' || difficulty == 'hard') return false;
+      case 'Mastered':
+        if (!card.isRead || difficulty != 'easy') return false;
+    }
+
+    if (selectedCategory.value != 'All' &&
+        card.categoryName.toLowerCase() != selectedCategory.value.toLowerCase()) {
+      return false;
+    }
+    if (selectedDifficulty.value != 'All' &&
+        difficulty != selectedDifficulty.value.toLowerCase()) {
+      return false;
+    }
+
+    final q = searchQuery.value.trim().toLowerCase();
+    return q.isEmpty ||
+        card.question.toLowerCase().contains(q) ||
+        card.answer.toLowerCase().contains(q) ||
+        card.categoryName.toLowerCase().contains(q) ||
+        card.topic.toLowerCase().contains(q);
   }
 
+  // ================= Study navigation =================
   FlashcardModel? get currentCard {
     final list = filteredFlashcards;
     if (list.isEmpty) return null;
-    final index = currentIndex.value.clamp(0, list.length - 1);
-    return list[index];
+    return list[currentIndex.value.clamp(0, list.length - 1)];
   }
 
   void toggleShowAnswer() {
-    showAnswer.value = !showAnswer.value;
-    if (showAnswer.value && currentCard != null) {
-      markCardAsRead(currentCard!);
+    if (showAnswer.value) {
+      _hideAnswer();
+      _clampIndex();
+      return;
     }
+    final card = currentCard;
+    if (card == null) return;
+    _revealedCardId.value = card.id;
+    showAnswer.value = true;
+    SoundService.playFlip();
+    markCardAsRead(card);
   }
 
-  void nextCard() {
-    final list = filteredFlashcards;
-    if (list.isEmpty) return;
-    currentIndex.value = (currentIndex.value + 1) % list.length;
-    showAnswer.value = false;
-  }
+  void nextCard() => _moveBy(1);
+  void prevCard() => _moveBy(-1);
 
-  void prevCard() {
+  void _moveBy(int step) {
     final list = filteredFlashcards;
     if (list.isEmpty) return;
-    currentIndex.value = (currentIndex.value - 1 + list.length) % list.length;
-    showAnswer.value = false;
+    final from = currentIndex.value.clamp(0, list.length - 1);
+    final targetId = list[(from + step + list.length) % list.length].id;
+    _hideAnswer();
+    // Hiding the answer can drop the previous card from the filtered list, so
+    // look the target up again instead of trusting its old position.
+    final index = filteredFlashcards.indexWhere((c) => c.id == targetId);
+    currentIndex.value = index == -1 ? 0 : index;
   }
 
   void setCardIndex(int index) {
-    final list = filteredFlashcards;
-    if (index >= 0 && index < list.length) {
+    if (index >= 0 && index < filteredFlashcards.length) {
       currentIndex.value = index;
-      showAnswer.value = false;
+      _hideAnswer();
     }
   }
 
   void toggleViewMode() {
     viewMode.value = viewMode.value == 'card' ? 'list' : 'card';
-    showAnswer.value = false;
+    _hideAnswer();
+    _clampIndex();
   }
 
+  // ================= Card changes =================
   void _syncCardInLocalState(FlashcardModel updated) {
     final idx = flashcards.indexWhere((c) => c.id == updated.id);
     if (idx != -1) {
       flashcards[idx] = updated;
     }
-    final uidx = _userCards.indexWhere((c) => c.id == updated.id);
-    if (uidx != -1) {
-      _userCards[uidx] = updated;
-    } else {
-      _userCards.add(updated);
-    }
     if (Get.isRegistered<HomeController>()) {
-      final homeCtrl = Get.find<HomeController>();
-      final hidx = homeCtrl.allFlashcards.indexWhere((c) => c.id == updated.id);
+      final homeCards = Get.find<HomeController>().allFlashcards;
+      final hidx = homeCards.indexWhere((c) => c.id == updated.id);
       if (hidx != -1) {
-        homeCtrl.allFlashcards[hidx] = updated;
+        homeCards[hidx] = updated;
       }
     }
   }
 
   Future<void> markCardAsRead(FlashcardModel card) async {
     if (card.isRead) return;
-    final updated = card.copyWith(
+    final now = DateTime.now();
+    _syncCardInLocalState(card.copyWith(
       isRead: true,
       reviewCount: card.reviewCount + 1,
-      updatedAt: DateTime.now(),
-    );
-    _syncCardInLocalState(updated);
+      lastReviewedAt: now,
+      updatedAt: now,
+    ));
 
     final uid = _currentUserId;
     if (uid != null) {
@@ -269,29 +264,26 @@ class FlashcardController extends GetxController {
   }
 
   Future<void> rateCard(FlashcardModel card, String difficulty) async {
+    final now = DateTime.now();
     final updated = card.copyWith(
       isRead: true,
       difficulty: difficulty,
       reviewCount: card.reviewCount + 1,
-      updatedAt: DateTime.now(),
+      lastReviewedAt: now,
+      updatedAt: now,
     );
     _syncCardInLocalState(updated);
-
-    final uid = _currentUserId;
-    if (uid != null) {
-      _repo.updateFlashcard(uid, updated).catchError((e) {
-        debugPrint('Background Firestore rateCard error: $e');
-      });
-    }
+    _saveInBackground(updated);
 
     String label = 'Marked as Learning 📖';
     if (difficulty.toLowerCase() == 'easy') {
       label = 'Marked as Mastered ⭐';
+      SoundService.playMastered();
     } else if (difficulty.toLowerCase() == 'hard') {
       label = 'Marked as Hard 🔥';
     }
 
-    _safeSnackbar('Level Updated', label, duration: const Duration(milliseconds: 1200));
+    showAppSnackbar('Level Updated', label, duration: const Duration(milliseconds: 1200));
   }
 
   Future<void> toggleFavorite(FlashcardModel card) async {
@@ -299,18 +291,11 @@ class FlashcardController extends GetxController {
       isFavorite: !card.isFavorite,
       updatedAt: DateTime.now(),
     );
-
     _syncCardInLocalState(updated);
+    _clampIndex();
+    _saveInBackground(updated);
 
-    final authRepo = Get.isRegistered<AuthRepository>() ? Get.find<AuthRepository>() : null;
-    final user = authRepo?.currentUser;
-    if (user != null) {
-      _repo.updateFlashcard(user.uid, updated).catchError((e) {
-        debugPrint('Background Firestore favorite update error: $e');
-      });
-    }
-
-    _safeSnackbar(
+    showAppSnackbar(
       updated.isFavorite ? 'Saved to Favorites ❤️' : 'Removed from Favorites',
       updated.question,
       duration: const Duration(milliseconds: 1500),
@@ -318,40 +303,25 @@ class FlashcardController extends GetxController {
   }
 
   Future<void> addFlashcard(FlashcardModel card) async {
-    final finalId = card.id.isNotEmpty
-        ? card.id
-        : 'card_${DateTime.now().millisecondsSinceEpoch}';
-    final newCard = FlashcardModel(
-      id: finalId,
-      question: card.question,
-      answer: card.answer,
-      categoryId: card.categoryId,
-      categoryName: card.categoryName,
-      topic: card.topic,
-      isFavorite: card.isFavorite,
-      difficulty: card.difficulty,
+    final newCard = card.copyWith(
+      id: card.id.isNotEmpty ? card.id : 'card_${DateTime.now().millisecondsSinceEpoch}',
       isRead: true,
       reviewCount: 1,
-      createdAt: card.createdAt,
-      updatedAt: card.updatedAt,
     );
 
-    // 1. Instant local insertion (0ms delay!)
-    _userCards.insert(0, newCard);
-    _rebuildFlashcardsList();
+    flashcards.insert(0, newCard);
+    _resetPosition();
 
-    // 2. Sync with HomeController
     if (Get.isRegistered<HomeController>()) {
-      final homeCtrl = Get.find<HomeController>();
-      final existingIndex = homeCtrl.allFlashcards.indexWhere((c) => c.id == finalId);
+      final homeCards = Get.find<HomeController>().allFlashcards;
+      final existingIndex = homeCards.indexWhere((c) => c.id == newCard.id);
       if (existingIndex != -1) {
-        homeCtrl.allFlashcards[existingIndex] = newCard;
+        homeCards[existingIndex] = newCard;
       } else {
-        homeCtrl.allFlashcards.insert(0, newCard);
+        homeCards.insert(0, newCard);
       }
     }
 
-    // 3. Background Firestore sync
     final uid = _currentUserId;
     if (uid != null) {
       _repo.createFlashcard(uid, newCard).catchError((e) {
@@ -359,43 +329,35 @@ class FlashcardController extends GetxController {
       });
     }
 
-    _safeSnackbar(
-      'Flashcard Created!',
-      'Added to your deck instantly.',
-      duration: const Duration(seconds: 2),
-    );
+    showAppSnackbar('Flashcard Created!', 'Added to your deck instantly.');
   }
 
   Future<void> updateFlashcard(FlashcardModel card, {bool showToast = true}) async {
     _syncCardInLocalState(card);
-
-    // Background Firestore sync
-    final uid = _currentUserId;
-    if (uid != null) {
-      _repo.updateFlashcard(uid, card).catchError((e) {
-        debugPrint('Background Firestore update error: $e');
-      });
-    }
+    _clampIndex();
+    _saveInBackground(card);
 
     if (showToast) {
-      _safeSnackbar('Success', 'Flashcard updated successfully');
+      showAppSnackbar('Success', 'Flashcard updated successfully');
     }
   }
 
+  void _saveInBackground(FlashcardModel card) {
+    final uid = _currentUserId;
+    if (uid == null) return;
+    _repo.updateFlashcard(uid, card).catchError((e) {
+      debugPrint('Background Firestore update error: $e');
+    });
+  }
+
   Future<void> deleteFlashcard(String id) async {
-    // 1. Instant local delete
     flashcards.removeWhere((c) => c.id == id);
-    _userCards.removeWhere((c) => c.id == id);
     if (Get.isRegistered<HomeController>()) {
       Get.find<HomeController>().allFlashcards.removeWhere((c) => c.id == id);
     }
+    _hideAnswer();
+    _clampIndex();
 
-    if (currentIndex.value > 0) {
-      currentIndex.value--;
-    }
-    showAnswer.value = false;
-
-    // 2. Background Firestore sync
     final uid = _currentUserId;
     if (uid != null) {
       _repo.deleteFlashcard(uid, id).catchError((e) {
@@ -403,7 +365,7 @@ class FlashcardController extends GetxController {
       });
     }
 
-    _safeSnackbar('Deleted', 'Flashcard removed from library');
+    showAppSnackbar('Deleted', 'Flashcard removed from library');
   }
 
   String? get _currentUserId {
@@ -418,22 +380,10 @@ class FlashcardController extends GetxController {
     return null;
   }
 
-  void _safeSnackbar(String title, String message, {Duration duration = const Duration(seconds: 2)}) {
-    if (Get.context != null) {
-      try {
-        Get.snackbar(
-          title,
-          message,
-          snackPosition: SnackPosition.BOTTOM,
-          duration: duration,
-        );
-      } catch (_) {}
-    }
-  }
-
   @override
   void onClose() {
     _sub?.cancel();
+    searchController.dispose();
     super.onClose();
   }
 }

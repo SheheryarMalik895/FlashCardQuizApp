@@ -4,6 +4,7 @@ import 'package:get/get.dart';
 import '../../../app/theme/app_colors.dart';
 import '../../../core/constants/shapes.dart';
 import '../../../core/constants/spacing.dart';
+import '../../../core/utils/app_snackbar.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_text_field.dart';
@@ -21,6 +22,9 @@ class AddEditFlashcardView extends StatefulWidget {
 class _AddEditFlashcardViewState extends State<AddEditFlashcardView> {
   final FlashcardController ctrl = Get.find();
   final _formKey = GlobalKey<FormState>();
+  /// The card being edited, or null when adding. Read once, because
+  /// Get.arguments changes as soon as another route opens.
+  final FlashcardModel? _editingCard = Get.arguments as FlashcardModel?;
   late final TextEditingController _questionCtrl;
   late final TextEditingController _answerCtrl;
   late final TextEditingController _categoryCtrl;
@@ -41,13 +45,13 @@ class _AddEditFlashcardViewState extends State<AddEditFlashcardView> {
   @override
   void initState() {
     super.initState();
-    final arg = Get.arguments as FlashcardModel?;
+    final arg = _editingCard;
     _questionCtrl = TextEditingController(text: arg?.question ?? '');
     _answerCtrl = TextEditingController(text: arg?.answer ?? '');
     _categoryCtrl = TextEditingController(text: arg?.categoryName ?? 'General');
     _topicCtrl = TextEditingController(text: arg?.topic ?? '');
     if (arg != null) {
-      difficulty = arg.difficulty;
+      difficulty = arg.difficulty.toLowerCase();
       isFavorite = arg.isFavorite;
     }
   }
@@ -63,7 +67,7 @@ class _AddEditFlashcardViewState extends State<AddEditFlashcardView> {
 
   @override
   Widget build(BuildContext context) {
-    final editing = Get.arguments != null;
+    final editing = _editingCard != null;
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
@@ -218,7 +222,7 @@ class _AddEditFlashcardViewState extends State<AddEditFlashcardView> {
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 if (isSelected) ...[
-                                  const Icon(Icons.check_rounded, size: 14, color: AppColors.secondary),
+                                  Icon(Icons.check_rounded, size: 14, color: AppColors.secondaryText(isDark)),
                                   const SizedBox(width: 4),
                                 ],
                                 Text(
@@ -227,7 +231,7 @@ class _AddEditFlashcardViewState extends State<AddEditFlashcardView> {
                                     fontSize: 12,
                                     fontWeight: FontWeight.w600,
                                     color: isSelected
-                                        ? AppColors.secondary
+                                        ? AppColors.secondaryText(isDark)
                                         : (isDark ? AppColors.textSecondaryDark : AppColors.textSecondary),
                                   ),
                                 ),
@@ -305,13 +309,9 @@ class _AddEditFlashcardViewState extends State<AddEditFlashcardView> {
                                         _topicCtrl.text = sug.topic;
                                       }
                                     });
-                                    Get.snackbar(
+                                    showAppSnackbar(
                                       'Auto-filled Question & Answer!',
                                       'Loaded template for $currentTopic.',
-                                      snackPosition: SnackPosition.BOTTOM,
-                                      backgroundColor: AppColors.secondary.withValues(alpha: 0.2),
-                                      colorText: AppColors.secondary,
-                                      duration: const Duration(seconds: 2),
                                     );
                                   },
                                   child: Container(
@@ -367,7 +367,7 @@ class _AddEditFlashcardViewState extends State<AddEditFlashcardView> {
                                               style: TextStyle(
                                                 fontSize: 11,
                                                 fontWeight: FontWeight.w700,
-                                                color: isMatch ? AppColors.secondary : AppColors.primary,
+                                                color: isMatch ? AppColors.secondaryText(isDark) : AppColors.primary,
                                               ),
                                             ),
                                           ],
@@ -497,10 +497,9 @@ class _AddEditFlashcardViewState extends State<AddEditFlashcardView> {
                     final catId = catName.toLowerCase().replaceAll(' ', '_');
                     final topicName = _topicCtrl.text.trim();
 
-                    if (editing) {
-                      final old = Get.arguments as FlashcardModel;
-                      final updated = FlashcardModel(
-                        id: old.id,
+                    final old = _editingCard;
+                    if (old != null) {
+                      final updated = old.copyWith(
                         question: _questionCtrl.text.trim(),
                         answer: _answerCtrl.text.trim(),
                         categoryId: catId,
@@ -509,8 +508,6 @@ class _AddEditFlashcardViewState extends State<AddEditFlashcardView> {
                         isFavorite: isFavorite,
                         difficulty: difficulty,
                         isRead: true,
-                        reviewCount: old.reviewCount,
-                        createdAt: old.createdAt,
                         updatedAt: now,
                       );
                       await ctrl.updateFlashcard(updated);

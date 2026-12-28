@@ -1,10 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../../../core/utils/app_snackbar.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../firebase_options.dart';
-
 
 class AuthController extends GetxController {
   final AuthRepository _repo;
@@ -61,10 +60,14 @@ class AuthController extends GetxController {
           return 'App is not authorized for Firebase Auth. Check Firebase project/app configuration.';
         case 'operation-not-allowed':
           return 'Email/Password sign-in is disabled in Firebase Authentication.';
+        case 'invalid-credential':
         case 'user-not-found':
-          return 'No user found for that email.';
         case 'wrong-password':
-          return 'Incorrect password.';
+          return 'Incorrect email or password.';
+        case 'user-disabled':
+          return 'This account has been disabled.';
+        case 'too-many-requests':
+          return 'Too many attempts. Please wait a moment and try again.';
         case 'email-already-in-use':
           return 'Email already in use.';
         case 'invalid-email':
@@ -95,23 +98,14 @@ class AuthController extends GetxController {
     return false;
   }
 
-  void _showAuthSnackbar(String title, String message, {bool isError = true}) {
-    Get.snackbar(
+  void _showAuthSnackbar(String title, String message) {
+    showAppSnackbar(
       title,
       message,
-      snackPosition: SnackPosition.BOTTOM,
-      backgroundColor: isError ? const Color(0xFFFFEBEE) : const Color(0xFFE8F8F5),
-      colorText: isError ? const Color(0xFFD32F2F) : const Color(0xFF00796B),
-      margin: const EdgeInsets.all(16),
-      borderRadius: 12,
-      icon: Icon(
-        isError ? Icons.error_outline_rounded : Icons.check_circle_outline_rounded,
-        color: isError ? const Color(0xFFD32F2F) : const Color(0xFF00A89A),
-      ),
+      isError: true,
       duration: const Duration(seconds: 4),
     );
   }
-
 
   Future<void> signOut() => _repo.signOut();
 }

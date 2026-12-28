@@ -19,7 +19,6 @@ class CategoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-
     return SizedBox(
       width: 165,
       height: 195,
